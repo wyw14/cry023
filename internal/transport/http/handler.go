@@ -169,7 +169,7 @@ func (h *Handler) CreateTimesheet(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	timesheet, err := h.Timesheets.Create(c.Request.Context(), appmw.ActorID(c), c.GetHeader("Idempotency-Key"), application.CreateTimesheetInput{ProjectID: c.Param("projectID"), Title: in.Title, Body: in.Body, Type: in.Type, Visibility: in.Visibility, Priority: in.Priority, Tags: in.Tags, AssigneeID: in.AssigneeID}, appmw.Meta(c))
+	timesheet, err := h.Timesheets.Create(c.Request.Context(), appmw.ActorID(c), c.GetHeader("X-Request-ID"), application.CreateTimesheetInput{ProjectID: c.Param("projectID"), Title: in.Title, Body: in.Body, Type: in.Type, Visibility: in.Visibility, Priority: in.Priority, Tags: in.Tags, AssigneeID: in.AssigneeID}, appmw.Meta(c))
 	if err != nil {
 		writeError(c, err)
 		return
