@@ -218,18 +218,27 @@ func (r *Repository) UpdateRefreshToken(ctx context.Context, value domain.Refres
 	return replaceOne(ctx, r.db.Collection("refresh_tokens"), value.Hash, value)
 }
 func (r *Repository) ConsumeRefreshToken(ctx context.Context, hash string, now time.Time) (domain.RefreshToken, error) {
-	stored, err := r.RefreshToken(ctx, hash)
-	if err != nil {
+	var result document[domain.RefreshToken]
+	err := r.db.Collection("refresh_tokens").FindOneAndUpdate(
+		operationContext(ctx),
+		bson.M{"_id": hash, "value.usedat": nil, "value.revokedat": nil, "value.expiresat": bson.M{"$gt": now}},
+		bson.M{"$set": bson.M{"value.usedat": now}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&result)
+	if err == nil {
+		return result.Value, nil
+	}
+	if !errors.Is(err, mongo.ErrNoDocuments) {
 		return domain.RefreshToken{}, err
 	}
-	if err := stored.CanRotate(now); err != nil {
-		return domain.RefreshToken{}, err
+	stored, lookupErr := r.RefreshToken(ctx, hash)
+	if lookupErr != nil {
+		return domain.RefreshToken{}, lookupErr
 	}
-	stored.UsedAt = &now
-	if err := r.UpdateRefreshToken(ctx, stored); err != nil {
-		return domain.RefreshToken{}, err
+	if rotateErr := stored.CanRotate(now); rotateErr != nil {
+		return domain.RefreshToken{}, rotateErr
 	}
-	return stored, nil
+	return domain.RefreshToken{}, domain.ErrConflict
 }
 func (r *Repository) RevokeTokenFamily(ctx context.Context, familyID string, now time.Time) error {
 	_, err := r.db.Collection("refresh_tokens").UpdateMany(
