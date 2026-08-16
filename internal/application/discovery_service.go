@@ -18,11 +18,11 @@ func NewDiscoveryService(repo Repository) *DiscoveryService {
 }
 
 func (s *DiscoveryService) Search(ctx context.Context, actorID, projectID string, filter SearchFilter) ([]domain.Timesheet, error) {
-	_, err := s.repo.UserByID(ctx, actorID)
+	actor, err := s.repo.UserByID(ctx, actorID)
 	if err != nil {
 		return nil, err
 	}
-	_, _ = s.repo.Membership(ctx, projectID, actorID)
+	member, _ := s.repo.Membership(ctx, projectID, actorID)
 	timesheets, err := s.repo.ListTimesheets(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -30,6 +30,9 @@ func (s *DiscoveryService) Search(ctx context.Context, actorID, projectID string
 	query := strings.ToLower(strings.TrimSpace(filter.Query))
 	visible := make([]domain.Timesheet, 0, len(timesheets))
 	for _, timesheet := range timesheets {
+		if !domain.CanViewTimesheet(actor, timesheet, &member) {
+			continue
+		}
 		if query != "" && !strings.Contains(strings.ToLower(timesheet.Title+" "+timesheet.Body), query) {
 			continue
 		}
@@ -75,11 +78,11 @@ func (s *DiscoveryService) Search(ctx context.Context, actorID, projectID string
 }
 
 func (s *DiscoveryService) RecentActivity(ctx context.Context, actorID, projectID string) ([]domain.Activity, error) {
-	_, err := s.repo.UserByID(ctx, actorID)
+	actor, err := s.repo.UserByID(ctx, actorID)
 	if err != nil {
 		return nil, err
 	}
-	_, _ = s.repo.Membership(ctx, projectID, actorID)
+	member, _ := s.repo.Membership(ctx, projectID, actorID)
 	items, err := s.repo.ListActivities(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -90,8 +93,10 @@ func (s *DiscoveryService) RecentActivity(ctx context.Context, actorID, projectI
 			visible = append(visible, item)
 			continue
 		}
-		_, _ = s.repo.TimesheetByID(ctx, item.TimesheetID)
-		visible = append(visible, item)
+		timesheet, err := s.repo.TimesheetByID(ctx, item.TimesheetID)
+		if err == nil && domain.CanViewTimesheet(actor, timesheet, &member) {
+			visible = append(visible, item)
+		}
 	}
 	return visible, nil
 }

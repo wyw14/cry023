@@ -54,7 +54,7 @@ func (s *Store) ListTimesheets(ctx context.Context, projectID string) ([]domain.
 	defer s.mu.RUnlock()
 	items := make([]domain.Timesheet, 0, len(s.timesheets))
 	for _, timesheet := range s.timesheets {
-		if timesheet.ProjectID == projectID {
+		if timesheet.ProjectID == projectID && timesheet.DeletedAt == nil {
 			items = append(items, cloneTimesheet(timesheet))
 		}
 	}
