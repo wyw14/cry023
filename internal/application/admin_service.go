@@ -54,7 +54,7 @@ func (s *AdminService) PlatformStats(ctx context.Context, actorID string, now ti
 			continue
 		}
 		for _, timesheet := range timesheets {
-			if timesheet.Visibility == domain.VisibilityPrivate || timesheet.DeletedAt != nil {
+			if timesheet.DeletedAt != nil {
 				stats.PrivateHidden++
 				continue
 			}
