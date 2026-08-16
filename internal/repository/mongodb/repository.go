@@ -128,39 +128,28 @@ func (r *Repository) ListMemberships(ctx context.Context, projectID string) ([]d
 }
 
 func (r *Repository) TransferOwnership(ctx context.Context, projectID, ownerID, targetID string) error {
-	session, err := r.db.Client().StartSession()
+	project, err := r.ProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	defer session.EndSession(ctx)
-	_, err = session.WithTransaction(operationContext(ctx), func(sc mongo.SessionContext) (any, error) {
-		project, err := r.ProjectByID(sc, projectID)
-		if err != nil {
-			return nil, err
-		}
-		owner, err := r.Membership(sc, projectID, ownerID)
-		if err != nil {
-			return nil, err
-		}
-		target, err := r.Membership(sc, projectID, targetID)
-		if err != nil {
-			return nil, err
-		}
-		project.OwnerID = targetID
-		owner.Role = domain.RoleMember
-		target.Role = domain.RoleOwner
-		if err := r.UpdateProject(sc, project); err != nil {
-			return nil, err
-		}
-		if err := r.UpsertMembership(sc, owner); err != nil {
-			return nil, err
-		}
-		if err := r.UpsertMembership(sc, target); err != nil {
-			return nil, err
-		}
-		return nil, nil
-	})
-	return err
+	owner, err := r.Membership(ctx, projectID, ownerID)
+	if err != nil {
+		return err
+	}
+	target, err := r.Membership(ctx, projectID, targetID)
+	if err != nil {
+		return err
+	}
+	project.OwnerID = targetID
+	if err := r.UpdateProject(ctx, project); err != nil {
+		return err
+	}
+	owner.Role = domain.RoleMember
+	if err := r.UpsertMembership(ctx, owner); err != nil {
+		return err
+	}
+	target.Role = domain.RoleOwner
+	return r.UpsertMembership(ctx, target)
 }
 
 func (r *Repository) CreateInvitation(ctx context.Context, value domain.Invitation) error {
