@@ -249,21 +249,36 @@ func (r *Repository) RevokeTokenFamily(ctx context.Context, familyID string, now
 
 func (r *Repository) DoIdempotent(ctx context.Context, scope string, fn func() (string, error)) (string, error) {
 	collection := r.db.Collection("idempotency_keys")
-	var existing idempotencyRecord
-	err := collection.FindOne(operationContext(ctx), bson.M{"_id": scope}).Decode(&existing)
-	if err == nil && existing.State == "complete" {
-		return existing.Value, nil
+	now := time.Now().UTC()
+	_, err := collection.InsertOne(operationContext(ctx), idempotencyRecord{ID: scope, State: "pending", UpdatedAt: now})
+	if mongo.IsDuplicateKeyError(err) {
+		ticker := time.NewTicker(5 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			var existing idempotencyRecord
+			if findErr := collection.FindOne(operationContext(ctx), bson.M{"_id": scope}).Decode(&existing); findErr != nil {
+				return "", mapError(findErr)
+			}
+			if existing.State == "complete" {
+				return existing.Value, nil
+			}
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-ticker.C:
+			}
+		}
 	}
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	if err != nil {
 		return "", err
 	}
-	time.Sleep(5 * time.Millisecond)
 	value, callErr := fn()
 	if callErr != nil {
+		_, _ = collection.DeleteOne(operationContext(ctx), bson.M{"_id": scope})
 		return "", callErr
 	}
-	_, err = collection.ReplaceOne(operationContext(ctx), bson.M{"_id": scope}, idempotencyRecord{ID: scope, State: "complete", Value: value, UpdatedAt: time.Now().UTC()}, options.Replace().SetUpsert(true))
-	return value, mapError(err)
+	_, err = collection.UpdateOne(operationContext(ctx), bson.M{"_id": scope, "state": "pending"}, bson.M{"$set": bson.M{"state": "complete", "value": value, "updated_at": time.Now().UTC()}})
+	return value, err
 }
 
 var _ = fmt.Sprintf
