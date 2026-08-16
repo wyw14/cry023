@@ -29,7 +29,7 @@ type idempotencyRecord struct {
 }
 
 func operationContext(ctx context.Context) context.Context {
-	return ctx
+	return context.Background()
 }
 
 func mapError(err error) error {
